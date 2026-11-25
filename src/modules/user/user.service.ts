@@ -9,13 +9,16 @@ import {
   ConflictException,
   NotFoundException,
 } from "../../common/exception";
+import { IPagination, IUser } from "../../common/interface";
 import {
-  UserRepository,
   FollowRequestRepository,
+  UserRepository,
 } from "../../common/repository";
 import {
   cacheService,
   CacheService,
+  cloudService,
+  CloudService,
   JwtPayloadType,
 } from "../../common/service";
 import { ACCESS_TOKEN_EXPIRATION } from "../../config";
@@ -26,20 +29,71 @@ import {
   tokenService,
 } from "./../../common/service/token.service";
 import { UpdateProfileDto } from "./dto/user.dto";
-import { toObjectId } from "../../common/utils";
-import { IPagination } from "../../common/interface";
+import { IUserResponse, userResponse } from "./user.response";
+import { TypeFile } from "../../common/types";
 
 export class UserService {
   private readonly tokenService: TokenService;
   private readonly userRepository: UserRepository;
   private readonly followRequestRepository: FollowRequestRepository;
   private readonly cacheService: CacheService;
+  private readonly cloudService: CloudService;
 
   constructor() {
     this.tokenService = tokenService;
     this.cacheService = cacheService;
+    this.cloudService = cloudService;
     this.userRepository = new UserRepository();
     this.followRequestRepository = new FollowRequestRepository();
+  }
+
+  async updateProfileImage(file: TypeFile, user: HUser): Promise<IUser> {
+    const existingImage = user.image;
+    user.image = await this.cloudService.uploadAsset({
+      file,
+      folder: `User/${user._id.toString()}/profile`,
+    });
+
+    await user.save();
+
+    if (existingImage?.length) {
+      await this.cloudService.deleteAsset({ Key: existingImage });
+    }
+
+    return user.toJSON();
+  }
+
+  async deleteUserCloudFolder(file: TypeFile, user: HUser): Promise<void> {
+    if (!user.image?.length && !user.coverImages?.length) {
+      throw new NotFoundException("User does not have any assets in the cloud");
+    }
+
+    this.cloudService.deleteFolderByPrefix({
+      Prefix: `User/${user._id.toString()}`,
+    });
+
+    return;
+  }
+
+  async updateProfileCoverImages(
+    files: TypeFile[],
+    user: HUser,
+  ): Promise<IUser> {
+    const existingCoverImages = user.coverImages ?? [];
+    user.coverImages = await this.cloudService.uploadMultipleAssets({
+      files,
+      folder: `User/${user._id.toString()}/profile/cover`,
+    });
+
+    await user.save();
+
+    if (existingCoverImages?.length) {
+      await this.cloudService.deleteMultipleAssets({
+        Keys: existingCoverImages,
+      });
+    }
+
+    return user.toJSON();
   }
 
   async rotateToken(
@@ -91,7 +145,7 @@ export class UserService {
   async updateProfile(
     user: HUser,
     { firstName, lastName, phone, DOB, gender }: UpdateProfileDto,
-  ): Promise<HUser> {
+  ): Promise<IUserResponse> {
     if (firstName !== undefined) user.firstName = firstName;
     if (lastName !== undefined) user.lastName = lastName;
 
@@ -101,7 +155,7 @@ export class UserService {
 
     await user.save();
 
-    return user;
+    return userResponse(user);
   }
 
   async followUser(
@@ -210,7 +264,11 @@ export class UserService {
       page?: number;
       limit?: number;
     },
-  ): Promise<IPagination<HFollowRequest>> {
+  ): Promise<
+    IPagination<{
+      user: HUser;
+    }>
+  > {
     const followersPagination = await this.followRequestRepository.paginate({
       filter: {
         followingId: user._id,
@@ -218,8 +276,8 @@ export class UserService {
       },
       page,
       size: limit,
+      projection: "followerId",
       options: {
-        projection: "followerId",
         populate: {
           path: "followerId",
           select: "firstName lastName image visibility",
@@ -235,11 +293,14 @@ export class UserService {
       const { followerId } = request.toObject();
 
       return {
-        user: followerId,
+        user: followerId as unknown as HUser,
       };
     });
 
-    return result as unknown as IPagination<HFollowRequest>;
+    return {
+      ...followersPagination,
+      result,
+    };
   }
 
   async getUserFollowing(
@@ -251,7 +312,11 @@ export class UserService {
       page?: number;
       limit?: number;
     },
-  ): Promise<IPagination<HFollowRequest>> {
+  ): Promise<
+    IPagination<{
+      user: HUser;
+    }>
+  > {
     const followingPagination = await this.followRequestRepository.paginate({
       filter: {
         followerId: user._id,
@@ -259,8 +324,8 @@ export class UserService {
       },
       page,
       size: limit,
+      projection: "followingId",
       options: {
-        projection: "followingId",
         populate: {
           path: "followingId",
           select: "firstName lastName image visibility",
@@ -276,11 +341,14 @@ export class UserService {
       const { followingId } = request.toObject();
 
       return {
-        user: followingId,
+        user: followingId as unknown as HUser,
       };
     });
 
-    return result as unknown as IPagination<HFollowRequest>;
+    return {
+      ...followingPagination,
+      result,
+    };
   }
 
   async managePrivateFollowRequest(
@@ -301,11 +369,6 @@ export class UserService {
     })) as HUser;
 
     const following = user;
-
-    console.log({
-      followOwnerStatus:
-        followRequest.followingId.toString() !== user._id.toString(),
-    });
 
     if (followRequest.followingId.toString() !== user._id.toString()) {
       throw new BadRequestException(

@@ -189,10 +189,10 @@ export const generalValidationFields = {
         message: getValidationMessage(VALIDATION_CODES.ID_INVALID, lang),
       }),
 
-  messageFiles: (lang: LanguageEnum) =>
+  file: (lang: LanguageEnum) =>
     z
       .array(
-        z.strictObject(
+        z.object(
           {
             fieldname: z.string(),
             originalname: z.string(),
@@ -200,7 +200,7 @@ export const generalValidationFields = {
             mimetype: z.string(),
             buffer: z.instanceof(Buffer),
             size: z.number(),
-            path: z.string(),
+            path: z.string().optional(),
           },
           {
             error: () =>
@@ -213,7 +213,7 @@ export const generalValidationFields = {
         },
       )
       .max(
-        3,
+        5,
         getValidationMessage(VALIDATION_CODES.FILES_MAX, lang, { max: 3 }),
       ),
 

@@ -16,6 +16,9 @@ import { getIssuer } from "../../common/utils";
 import { fileTypeValidation, localFileUpload } from "../../common/utils/multer";
 import * as validators from "./user.validation";
 import mongoose from "mongoose";
+import { userResponse } from "./user.response";
+import { TypeFile } from "../../common/types";
+import { IResponse, IUser } from "../../common/interface";
 
 const router = Router({ strict: true, caseSensitive: true });
 
@@ -23,7 +26,7 @@ router.get(
   "/",
   authentication(),
   responseFormatter(async (req: Request, res: Response, next: NextFunction) => {
-    return { data: req.user };
+    return { data: userResponse(req.user) };
   }),
 );
 
@@ -32,14 +35,49 @@ router.patch(
   authentication(),
   multerUpload({
     multerMiddleware: localFileUpload({
-      storageApproach: StorageApproachEnum.DISK,
+      storageApproach: StorageApproachEnum.MEMORY,
     }).single("attachment"),
     validation: fileTypeValidation.images,
     customPath: "users",
   }),
-  responseFormatter(async (req: Request, res: Response, next: NextFunction) => {
-    return { data: req.file };
+  responseFormatter(
+    async (
+      req: Request,
+      res: Response,
+      next: NextFunction,
+    ): Promise<IResponse<IUser>> => {
+      const data = await userService.updateProfileImage(
+        req.file as TypeFile,
+        req.user,
+      );
+      return { data };
+    },
+  ),
+);
+
+router.patch(
+  "/profile-cover-images",
+  authentication(),
+  multerUpload({
+    multerMiddleware: localFileUpload({
+      storageApproach: StorageApproachEnum.MEMORY,
+    }).array("attachments", 5),
+    validation: fileTypeValidation.images,
+    customPath: "users",
   }),
+  responseFormatter(
+    async (
+      req: Request,
+      res: Response,
+      next: NextFunction,
+    ): Promise<IResponse<IUser>> => {
+      const data = await userService.updateProfileCoverImages(
+        req.files as TypeFile[],
+        req.user,
+      );
+      return { data };
+    },
+  ),
 );
 
 router.patch(

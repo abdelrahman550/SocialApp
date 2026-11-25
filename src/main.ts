@@ -1,16 +1,55 @@
 import cors from "cors";
 import express from "express";
+import { pipeline } from "node:stream";
+import { promisify } from "node:util";
 import { NotFoundException } from "./common/exception";
-import { cacheService } from "./common/service";
+import { cacheService, cloudService } from "./common/service";
 import { PORT } from "./config";
 import { bootstrapDB } from "./DB/connection.db";
-import { FollowRequestModel, UserModel } from "./DB/models";
+import {
+  CommentModel,
+  FollowRequestModel,
+  PostModel,
+  UserModel,
+} from "./DB/models";
 import { globalErrorHandling } from "./middleware";
-import { authenticationController, userController } from "./modules";
+import {
+  authenticationController,
+  commentController,
+  postController,
+  userController,
+} from "./modules";
+const s3ResponsePipe = promisify(pipeline);
 
 const app: express.Application = express();
 
 app.use(express.json(), cors());
+
+app.get(
+  "/uploads/*path",
+  async (req: express.Request, res: express.Response) => {
+    const Key = (req.params.path as string[]).join("/");
+    const { Body } = await cloudService.getAsset({ Key });
+    res.set("Cross-Origin-Resource-Policy");
+
+    const {
+      download = "false",
+      filename = (req.params.path as string[]).pop(),
+    } = req.query as {
+      download?: "true" | "false";
+      filename?: string;
+    };
+
+    if (download == "true") {
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${filename}"`,
+      );
+    }
+
+    return await s3ResponsePipe(Body as NodeJS.ReadableStream, res);
+  },
+);
 
 app.all(
   "/",
@@ -22,6 +61,8 @@ app.use("/assets", express.static("./assets"));
 
 app.use("/auth", authenticationController);
 app.use("/users", userController);
+app.use("/posts", postController);
+app.use("/comments", commentController);
 
 app.all(
   "/{*path}",
@@ -43,6 +84,8 @@ async function bootstrap(): Promise<void> {
 
     await UserModel.syncIndexes();
     await FollowRequestModel.syncIndexes();
+    await PostModel.syncIndexes();
+    await CommentModel.syncIndexes();
 
     const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);

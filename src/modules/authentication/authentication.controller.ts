@@ -8,6 +8,7 @@ import {
   ILoginResponse,
   ISignupWithGmailResponse,
 } from "./entities/authentication.entities";
+import { IUserResponse } from "../user/user.response";
 
 const router = Router({ strict: true, caseSensitive: true });
 
@@ -19,7 +20,7 @@ router.post(
       req: Request,
       res: Response,
       next: NextFunction,
-    ): Promise<IResponse<IUser>> => {
+    ): Promise<IResponse<IUserResponse>> => {
       const data = await authService.signup(req.validate.body);
       return {
         status: 201,

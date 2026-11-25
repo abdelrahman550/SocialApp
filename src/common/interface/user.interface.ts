@@ -14,7 +14,7 @@ export interface IUser {
   image?: string;
   changeCredentialsTime?: Date;
   twoStepVerification?: boolean;
-  coverImage?: string[];
+  coverImages?: string[];
   gender?: GenderEnum;
   role?: RoleEnum;
   provider?: ProviderEnum;

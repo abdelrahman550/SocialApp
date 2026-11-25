@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { LanguageEnum } from "../../common/enum";
 import { getValidationMessage, VALIDATION_CODES } from "../../common/messages";
-import { FollowRequestEnum, LanguageEnum } from "../../common/enum";
 import { generalValidationFields } from "../../common/utils";
 
 export const updateProfileSchema = (lang: LanguageEnum) => {

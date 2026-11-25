@@ -48,3 +48,12 @@ export const LOGIN_MAX_ATTEMPTS: number = parseInt(
 export const LOGIN_BLOCK_TIME: number = parseInt(
   process.env.LOGIN_BLOCK_TIME ?? "300",
 ) as number;
+
+export const AWS_ACCESS_KEY_ID: string = process.env
+  .AWS_ACCESS_KEY_ID as string;
+
+export const AWS_SECRET_ACCESS_KEY: string = process.env
+  .AWS_SECRET_ACCESS_KEY as string;
+
+export const AWS_REGION: string = process.env.AWS_REGION as string;
+export const AWS_BUCKET_NAME: string = process.env.AWS_BUCKET_NAME as string;

@@ -7,9 +7,10 @@ import { BadRequestException } from "../../exception";
 import { Request } from "express";
 import { StorageApproachEnum } from "../../enum";
 import { tmpdir } from "node:os";
+import { TypeFile } from "../../types";
 
 export const fileTypeValidation = {
-  images: ["image/jpeg", "image/png", "image/gif"],
+  images: ["image/jpeg", "image/png", "image/gif" , "image/jpg"],
   files: ["application/pdf", "application/json"],
 };
 
@@ -20,16 +21,17 @@ export const localFileUpload = ({
   maxFileSize?: number;
   storageApproach?: StorageApproachEnum;
 }) => {
-  const storage = StorageApproachEnum.MEMORY
-    ? multer.memoryStorage()
-    : multer.diskStorage({
-        destination(req, file, callback) {
-          callback(null, tmpdir());
-        },
-        filename(req, file, callback) {
-          callback(null, randomUUID() + file.originalname);
-        },
-      });
+  const storage =
+    storageApproach === StorageApproachEnum.MEMORY
+      ? multer.memoryStorage()
+      : multer.diskStorage({
+          destination(req, file, callback) {
+            callback(null, tmpdir());
+          },
+          filename(req, file, callback) {
+            callback(null, randomUUID() + file.originalname);
+          },
+        });
 
   return multer({
     storage,
@@ -43,7 +45,7 @@ export const processFile = async ({
   validation,
 }: {
   customPath?: string;
-  file: Express.Multer.File;
+  file: TypeFile;
   validation: string[];
 }) => {
   if (file.path) {
@@ -51,17 +53,16 @@ export const processFile = async ({
   }
 
   const result = await fileTypeFromBuffer(file.buffer);
+
   if (!result || !validation.includes(result.mime)) {
-    await unlink(file.path);
-    throw new BadRequestException("Invalid attachment format.");
-  } else {
-    await mkdir(resolve(`./assets/${customPath}`), { recursive: true });
-    const uniqueFilePath = `assets/${customPath}/${randomUUID()}.${result.ext}`;
-    await writeFile(resolve(`./${uniqueFilePath}`), file.buffer);
     if (file.path) {
       await unlink(file.path);
     }
-    file.path = uniqueFilePath;
+    throw new BadRequestException("Invalid attachment format.");
+  } else {
+    if (file.path) {
+      await unlink(file.path);
+    }
     return file;
   }
 };
@@ -70,12 +71,24 @@ const validateFiles = async ({
   files = [],
   validation = [],
 }: {
-  files: Express.Multer.File[];
+  files: TypeFile[];
   validation: string[];
 }) => {
   for (const file of files) {
+    if (!file.buffer && file.path) {
+      file.buffer = await readFile(file.path);
+    }
+
+    if (!file.buffer) {
+      throw new BadRequestException("File buffer is missing.");
+    }
+
     const result = await fileTypeFromBuffer(file.buffer);
+
     if (!result || !validation.includes(result.mime)) {
+      if (file.path) {
+        await unlink(file.path);
+      }
       throw new BadRequestException("Invalid attachment format.");
     }
   }
@@ -87,7 +100,7 @@ export const processFiles = async ({
   validation,
 }: {
   customPath: string;
-  files: Express.Multer.File[];
+  files: TypeFile[];
   validation: string[];
 }) => {
   await validateFiles({ files, validation });
@@ -107,7 +120,7 @@ export const processFields = async ({
   validation,
 }: {
   customPath: string;
-  fields: Record<string, Express.Multer.File[]>;
+  fields: Record<string, TypeFile[]>;
   validation: string[];
 }) => {
   await validateFiles({ files: Object.values(fields).flat(), validation });
@@ -116,7 +129,7 @@ export const processFields = async ({
   for (const field of Object.keys(fields)) {
     const files = await processFiles({
       customPath,
-      files: fields[field] as Express.Multer.File[],
+      files: fields[field] as TypeFile[],
       validation,
     });
     assets.push({ field, files });

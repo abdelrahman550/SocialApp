@@ -44,6 +44,7 @@ import {
   ILoginResponse,
   ISignupWithGmailResponse,
 } from "./entities/authentication.entities";
+import { IUserResponse, userResponse } from "../user/user.response";
 
 const userLoginAttemptsKey = ({ email }: { email: string }) => {
   return `User::${email}::LOGIN_ATTEMPT`;
@@ -179,7 +180,7 @@ export class AuthenticationService {
     phone,
     DOB,
     gender,
-  }: SignupDto["body"]): Promise<IUser> {
+  }: SignupDto["body"]): Promise<IUserResponse> {
     const duplicatedUser = await this.userRepository.findOne({
       filter: { email },
       projection: { email: 1 },
@@ -201,7 +202,7 @@ export class AuthenticationService {
 
     await this.sendEmailOtp({ email, subject: EmailSubjectEnum.CONFIRM_EMAIL });
 
-    return account;
+    return userResponse(account);
   }
 
   async confirmEmail({ otp, email }: ConfirmEmailDto): Promise<void> {

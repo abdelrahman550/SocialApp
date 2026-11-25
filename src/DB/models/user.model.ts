@@ -60,7 +60,7 @@ const userSchema = new mongoose.Schema<IUser>(
       default: false,
     },
 
-    coverImage: [String],
+    coverImages: [String],
 
     gender: {
       type: Number,
