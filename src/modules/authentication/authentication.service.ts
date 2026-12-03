@@ -13,6 +13,8 @@ import { compare, encryption, hash } from "../../common/security";
 import {
   cacheService,
   CacheService,
+  notificationService,
+  NotificationService,
   tokenService,
   TokenService,
 } from "../../common/service";
@@ -54,11 +56,13 @@ export class AuthenticationService {
   private userRepository: UserRepository;
   private cacheService: CacheService;
   private tokenService: TokenService;
+  private notificationService: NotificationService;
   private client: OAuth2Client;
   constructor() {
     this.userRepository = new UserRepository();
     this.cacheService = cacheService;
     this.tokenService = tokenService;
+    this.notificationService = notificationService;
     this.client = new OAuth2Client();
   }
 
@@ -262,7 +266,7 @@ export class AuthenticationService {
   }
 
   async manageLogin(
-    { email, password }: LoginDto,
+    { email, password, FCM }: LoginDto,
     issuer: string,
   ): Promise<ILoginResponse | void> {
     const user = await this.userRepository.findOne({
@@ -316,6 +320,23 @@ export class AuthenticationService {
         subject: EmailSubjectEnum.LOGIN_TWO_FACTOR,
       });
       return;
+    }
+
+    await this.notificationService.sendNotifications({
+      tokens: await this.notificationService.getFCMs({
+        userId: user._id,
+      }),
+      notification: {
+        title: "Login session",
+        body: "New login session has been added",
+      },
+    });
+
+    if (FCM) {
+      await this.notificationService.addFCM({
+        userId: user._id,
+        FCM,
+      });
     }
 
     return await this.tokenService.createLoginCredentials({ user, issuer });

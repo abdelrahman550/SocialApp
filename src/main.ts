@@ -3,12 +3,17 @@ import express from "express";
 import { pipeline } from "node:stream";
 import { promisify } from "node:util";
 import { NotFoundException } from "./common/exception";
-import { cacheService, cloudService } from "./common/service";
-import { PORT } from "./config";
+import {
+  cacheService,
+  cloudService,
+  notificationService,
+} from "./common/service";
+import { APPLICATION_NAME, PORT } from "./config";
 import { bootstrapDB } from "./DB/connection.db";
 import {
   CommentModel,
   FollowRequestModel,
+  NotificationModel,
   PostModel,
   UserModel,
 } from "./DB/models";
@@ -54,7 +59,24 @@ app.get(
 app.all(
   "/",
   (req: express.Request, res: express.Response): express.Response => {
-    return res.status(200).send({ message: `Welcome to Social-App's API` });
+    return res
+      .status(200)
+      .send({ message: `Welcome to ${APPLICATION_NAME} API` });
+  },
+);
+
+app.post(
+  "/send-notification",
+  async (req: express.Request, res: express.Response): Promise<any> => {
+    const token = req.body.token;
+    await notificationService.sendNotification({
+      token,
+      notification: {
+        title: "Title test",
+        body: "Bruh",
+      },
+    });
+    return res.status(200).send({ message: `Notification handled` });
   },
 );
 app.use("/assets", express.static("./assets"));
@@ -86,6 +108,7 @@ async function bootstrap(): Promise<void> {
     await FollowRequestModel.syncIndexes();
     await PostModel.syncIndexes();
     await CommentModel.syncIndexes();
+    await NotificationModel.syncIndexes();
 
     const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
